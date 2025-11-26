@@ -1,0 +1,15 @@
+{
+  "kind": 30078,
+  "description": "Replaceable BO Box Location List",
+  "nip": "Custom NIP for B-Fleet BO Box tracking",
+  "structure": {
+    "kind": 30078,
+    "content": "List of nearby BO Box geohashes",
+    "tags": [
+      ["d", "bo-box-list"],
+      ["title", "Nearby BO Boxes"],
+      ["description", "List of BO Box geohashes in proximity"]
+    ]
+  },
+  "notes": "This is a parameterized replaceable event (30000-39999 range) that can be updated. The 'd' tag makes it replaceable per user."
+}

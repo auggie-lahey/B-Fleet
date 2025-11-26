@@ -1,0 +1,4 @@
+Flask==3.0.0
+nostr==0.0.2
+PyYAML==6.0.1
+pygeohash==1.2.0

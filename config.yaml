@@ -1,0 +1,28 @@
+# Configuration file for B-Fleet Nostr Map Visualization
+
+# Relay Configuration
+relay_url: "ws://localhost:8080"
+
+# Event Kind
+kind_new_feature: 30078
+
+# File Paths
+yaml_file: "keys.yaml"
+
+# Map Configuration
+bo_box_icon_url: "https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-red.png"
+
+# Location Data
+locations:
+  STL:
+    name: "St Louis"
+    lat: 38.627
+    lon: -90.199
+  KC:
+    name: "Kansas City"
+    lat: 39.099
+    lon: -94.578
+  JCMO:
+    name: "Jefferson City"
+    lat: 38.5767
+    lon: -92.1735

@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>B-Fleet Nostr Map - Delivery Workflow</title>
+    
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #f5f5f5;
+            overflow: hidden;
+        }
+        
+        #header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 15px 20px;
+            text-align: center;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        
+        #header h1 {
+            font-size: 1.8em;
+            margin-bottom: 5px;
+        }
+        
+        #header p {
+            font-size: 0.85em;
+            opacity: 0.9;
+        }
+        
+        #main-container {
+            display: flex;
+            height: calc(100vh - 100px);
+        }
+        
+        #control-panel {
+            width: 350px;
+            background: white;
+            border-right: 2px solid #ddd;
+            overflow-y: auto;
+            box-shadow: 2px 0 10px rgba(0,0,0,0.1);
+        }
+        
+        #map {
+            flex: 1;
+            height: 100%;
+        }
+        
+        .panel-section {
+            padding: 15px;
+            border-bottom: 1px solid #eee;
+        }
+        
+        .panel-section h3 {
+            font-size: 1.1em;
+            margin-bottom: 10px;
+            color: #333;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        .status-display {
+            background: #f8f9fa;
+            padding: 12px;
+            border-radius: 8px;
+            margin-bottom: 10px;
+        }
+        
+        .status-display .label {
+            font-size: 0.85em;
+            color: #666;
+            margin-bottom: 5px;
+        }
+        
+        .status-display .value {
+            font-size: 1.1em;
+            font-weight: 600;
+            color: #333;
+        }
+        
+        .actor-section {
+            margin-bottom: 15px;
+        }
+        
+        .actor-header {
+            font-weight: 600;
+            margin-bottom: 8px;
+            padding: 8px;
+            border-radius: 5px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        .actor-header.shipper { background: #e3f2fd; color: #1976d2; }
+        .actor-header.receiver { background: #f3e5f5; color: #7b1fa2; }
+        .actor-header.bo-box-kc { background: #fff3e0; color: #f57c00; }
+        .actor-header.bo-box-jcmo { background: #e8f5e9; color: #388e3c; }
+        .actor-header.bo-box-stl { background: #ffebee; color: #c62828; }
+        .actor-header.driver-1 { background: #fce4ec; color: #c2185b; }
+        .actor-header.driver-2 { background: #e0f2f1; color: #00796b; }
+        
+        .workflow-button {
+            width: 100%;
+            padding: 10px;
+            margin: 5px 0;
+            border: none;
+            border-radius: 5px;
+            font-size: 0.9em;
+            cursor: pointer;
+            transition: all 0.3s;
+            text-align: left;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        .workflow-button:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+        }
+        
+        .workflow-button:not(:disabled):hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+        }
+        
+        .workflow-button.shipper { background: #2196f3; color: white; }
+        .workflow-button.receiver { background: #9c27b0; color: white; }
+        .workflow-button.bo-box-kc { background: #ff9800; color: white; }
+        .workflow-button.bo-box-jcmo { background: #4caf50; color: white; }
+        .workflow-button.bo-box-stl { background: #f44336; color: white; }
+        .workflow-button.driver-1 { background: #e91e63; color: white; }
+        .workflow-button.driver-2 { background: #009688; color: white; }
+        
+        .workflow-button.completed {
+            background: #4caf50 !important;
+            opacity: 0.7;
+        }
+        
+        .workflow-button .step-num {
+            background: rgba(255,255,255,0.3);
+            padding: 2px 8px;
+            border-radius: 12px;
+            font-weight: 600;
+            min-width: 30px;
+            text-align: center;
+        }
+        
+        .reset-button {
+            width: 100%;
+            padding: 12px;
+            background: #607d8b;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            font-size: 1em;
+            cursor: pointer;
+            margin-top: 10px;
+        }
+        
+        .reset-button:hover {
+            background: #455a64;
+        }
+        
+        #status-bar {
+            padding: 10px 20px;
+            background: white;
+            border-bottom: 1px solid #ddd;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.85em;
+        }
+        
+        .badge {
+            padding: 5px 12px;
+            border-radius: 15px;
+            font-weight: 600;
+        }
+        
+        .badge.success { background: #c8e6c9; color: #2e7d32; }
+        .badge.info { background: #e3f2fd; color: #1976d2; }
+        .badge.warning { background: #fff3e0; color: #f57c00; }
+        
+        .leaflet-popup-content {
+            margin: 15px;
+            min-width: 200px;
+        }
+        
+        .popup-title {
+            font-size: 1.2em;
+            font-weight: bold;
+            margin-bottom: 10px;
+            color: #333;
+        }
+        
+        .popup-info {
+            margin: 5px 0;
+            font-size: 0.9em;
+            color: #666;
+        }
+        
+        .popup-info strong {
+            color: #333;
+        }
+        
+        .popup-type {
+            display: inline-block;
+            padding: 3px 8px;
+            border-radius: 10px;
+            font-size: 0.8em;
+            font-weight: 600;
+            margin-top: 5px;
+        }
+        
+        .popup-type.user { background: #e3f2fd; color: #1976d2; }
+        .popup-type.bo-box { background: #ffebee; color: #c62828; }
+        .popup-type.driver { background: #f3e5f5; color: #7b1fa2; }
+        
+        .npub-text {
+            font-family: monospace;
+            font-size: 0.75em;
+            word-break: break-all;
+            background: #f5f5f5;
+            padding: 5px;
+            border-radius: 3px;
+            margin-top: 5px;
+        }
+        
+        .icon-emoji {
+            font-size: 1.2em;
+        }
+    </style>
+</head>
+<body>
+    <div id="header">
+        <h1>🚚 B-Fleet Nostr Map - Delivery Workflow</h1>
+        <p>16-Step Package Delivery State Machine via Nostr</p>
+    </div>
+    
+    <div id="status-bar">
+        <div>
+            <span class="badge info" id="package-id">Package: Loading...</span>
+            <span class="badge warning" id="current-step">Step: 0/16</span>
+        </div>
+        <div>
+            <small style="color: #666;">Relay: ws://localhost:8080</small>
+        </div>
+    </div>
+    
+    <div id="main-container">
+        <div id="control-panel">
+            <div class="panel-section">
+                <h3>📦 Current Status</h3>
+                <div class="status-display">
+                    <div class="label">Package Status:</div>
+                    <div class="value" id="status-text">Not Started</div>
+                </div>
+                <div class="status-display">
+                    <div class="label">Current Step:</div>
+                    <div class="value" id="step-text">0 of 16</div>
+                </div>
+            </div>
+            
+            <div class="panel-section">
+                <h3>🎮 Delivery Workflow</h3>
+                
+                <!-- Shipper Section -->
+                <div class="actor-section">
+                    <div class="actor-header shipper">
+                        <span class="icon-emoji">👤</span>
+                        <span>Shipper (KC)</span>
+                    </div>
+                    <button class="workflow-button shipper" data-step="1" disabled>
+                        <span class="step-num">1</span>
+                        <span>Request Delivery (KC to STL)</span>
+                    </button>
+                    <button class="workflow-button shipper" data-step="2" disabled>
+                        <span class="step-num">2</span>
+                        <span>Drop Package at BO Box KC</span>
+                    </button>
+                </div>
+                
+                <!-- BO Box KC Section -->
+                <div class="actor-section">
+                    <div class="actor-header bo-box-kc">
+                        <span class="icon-emoji">📮</span>
+                        <span>BO Box KC</span>
+                    </div>
+                    <button class="workflow-button bo-box-kc" data-step="3" disabled>
+                        <span class="step-num">3</span>
+                        <span>Acknowledge Package Receipt</span>
+                    </button>
+                    <button class="workflow-button bo-box-kc" data-step="5" disabled>
+                        <span class="step-num">5</span>
+                        <span>Hand Package to Driver 1</span>
+                    </button>
+                </div>
+                
+                <!-- Driver 1 Section -->
+                <div class="actor-section">
+                    <div class="actor-header driver-1">
+                        <span class="icon-emoji">🚗</span>
+                        <span>Driver 1 (KC → JCMO)</span>
+                    </div>
+                    <button class="workflow-button driver-1" data-step="4" disabled>
+                        <span class="step-num">4</span>
+                        <span>Accept Delivery (KC to JCMO)</span>
+                    </button>
+                    <button class="workflow-button driver-1" data-step="6" disabled>
+                        <span class="step-num">6</span>
+                        <span>Acknowledge Receipt from KC</span>
+                    </button>
+                    <button class="workflow-button driver-1" data-step="7" disabled>
+                        <span class="step-num">7</span>
+                        <span>Drop Package at BO Box JCMO</span>
+                    </button>
+                </div>
+                
+                <!-- BO Box JCMO Section -->
+                <div class="actor-section">
+                    <div class="actor-header bo-box-jcmo">
+                        <span class="icon-emoji">📮</span>
+                        <span>BO Box JCMO</span>
+                    </div>
+                    <button class="workflow-button bo-box-jcmo" data-step="8" disabled>
+                        <span class="step-num">8</span>
+                        <span>Acknowledge Package Receipt</span>
+                    </button>
+                    <button class="workflow-button bo-box-jcmo" data-step="9" disabled>
+                        <span class="step-num">9</span>
+                        <span>Request Delivery (JCMO to STL)</span>
+                    </button>
+                    <button class="workflow-button bo-box-jcmo" data-step="11" disabled>
+                        <span class="step-num">11</span>
+                        <span>Hand Package to Driver 2</span>
+                    </button>
+                </div>
+                
+                <!-- Driver 2 Section -->
+                <div class="actor-section">
+                    <div class="actor-header driver-2">
+                        <span class="icon-emoji">🚙</span>
+                        <span>Driver 2 (JCMO → STL)</span>
+                    </div>
+                    <button class="workflow-button driver-2" data-step="10" disabled>
+                        <span class="step-num">10</span>
+                        <span>Accept Delivery (JCMO to STL)</span>
+                    </button>
+                    <button class="workflow-button driver-2" data-step="12" disabled>
+                        <span class="step-num">12</span>
+                        <span>Acknowledge Receipt from JCMO</span>
+                    </button>
+                    <button class="workflow-button driver-2" data-step="13" disabled>
+                        <span class="step-num">13</span>
+                        <span>Drop Package at BO Box STL</span>
+                    </button>
+                </div>
+                
+                <!-- BO Box STL Section -->
+                <div class="actor-section">
+                    <div class="actor-header bo-box-stl">
+                        <span class="icon-emoji">📮</span>
+                        <span>BO Box STL</span>
+                    </div>
+                    <button class="workflow-button bo-box-stl" data-step="14" disabled>
+                        <span class="step-num">14</span>
+                        <span>Acknowledge Package Receipt</span>
+                    </button>
+                    <button class="workflow-button bo-box-stl" data-step="15" disabled>
+                        <span class="step-num">15</span>
+                        <span>Notify Receiver for Pickup</span>
+                    </button>
+                </div>
+                
+                <!-- Receiver Section -->
+                <div class="actor-section">
+                    <div class="actor-header receiver">
+                        <span class="icon-emoji">👤</span>
+                        <span>Receiver (STL)</span>
+                    </div>
+                    <button class="workflow-button receiver" data-step="16" disabled>
+                        <span class="step-num">16</span>
+                        <span>Acknowledge Package Pickup</span>
+                    </button>
+                </div>
+                
+                <button class="reset-button" onclick="resetWorkflow()">🔄 Reset Workflow</button>
+            </div>
+        </div>
+        
+        <div id="map"></div>
+    </div>
+    
+    <!-- Leaflet JS -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    
+    <script>
+        // Initialize the map
+        const map = L.map('map').setView([38.8, -92.0], 7);
+        
+        // Add OpenStreetMap tiles
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '© OpenStreetMap contributors',
+            maxZoom: 19
+        }).addTo(map);
+        
+        // Custom icons
+        const boBoxIcon = L.icon({
+            iconUrl: '{{ bo_box_icon_url }}',
+            iconSize: [25, 41],
+            iconAnchor: [12, 41],
+            popupAnchor: [1, -34]
+        });
+        
+        const userIcon = L.icon({
+            iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-blue.png',
+            iconSize: [25, 41],
+            iconAnchor: [12, 41],
+            popupAnchor: [1, -34]
+        });
+        
+        const driverIcon = L.icon({
+            iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-violet.png',
+            iconSize: [25, 41],
+            iconAnchor: [12, 41],
+            popupAnchor: [1, -34]
+        });
+        
+        let currentState = { step: 0, status: 'Not Started' };
+        let markers = {};
+        
+        // Load initial state
+        async function loadState() {
+            try {
+                const response = await fetch('/api/state');
+                const data = await response.json();
+                if (data.success) {
+                    currentState = data.state;
+                    updateUI();
+                }
+            } catch (error) {
+                console.error('Error loading state:', error);
+            }
+        }
+        
+        // Update UI based on current state
+        function updateUI() {
+            // Update status displays
+            document.getElementById('status-text').textContent = currentState.status.replace(/_/g, ' ').toUpperCase();
+            document.getElementById('step-text').textContent = `${currentState.step} of 16`;
+            document.getElementById('current-step').textContent = `Step: ${currentState.step}/16`;
+            document.getElementById('package-id').textContent = `Package: ${currentState.package_id.substring(0, 8)}...`;
+            
+            // Update button states
+            const buttons = document.querySelectorAll('.workflow-button');
+            buttons.forEach(button => {
+                const step = parseInt(button.dataset.step);
+                
+                if (step <= currentState.step) {
+                    // Completed steps
+                    button.disabled = true;
+                    button.classList.add('completed');
+                    button.innerHTML = button.innerHTML.replace('</span>', ' ✓</span>');
+                } else if (step === currentState.step + 1) {
+                    // Next step - enable it
+                    button.disabled = false;
+                    button.classList.remove('completed');
+                } else {
+                    // Future steps - disable
+                    button.disabled = true;
+                    button.classList.remove('completed');
+                }
+            });
+            
+            // If workflow is complete
+            if (currentState.step === 16) {
+                document.getElementById('status-text').textContent = '✅ DELIVERY COMPLETE';
+                document.getElementById('status-text').style.color = '#4caf50';
+            }
+        }
+        
+        // Execute a workflow step
+        async function executeStep(stepNumber) {
+            try {
+                const response = await fetch('/api/execute_step', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ step: stepNumber })
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    currentState = data.state;
+                    updateUI();
+                    
+                    // Reload map to show updated locations
+                    setTimeout(loadLocations, 1000);
+                    
+                    alert(`✓ ${data.message}`);
+                } else {
+                    alert(`✗ Error: ${data.error}`);
+                }
+            } catch (error) {
+                console.error('Error executing step:', error);
+                alert('✗ Failed to execute step');
+            }
+        }
+        
+        // Reset workflow
+        async function resetWorkflow() {
+            if (!confirm('Are you sure you want to reset the workflow?')) {
+                return;
+            }
+            
+            try {
+                const response = await fetch('/api/reset', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' }
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    currentState = data.state;
+                    updateUI();
+                    loadLocations();
+                    alert('✓ Workflow reset successfully');
+                } else {
+                    alert(`✗ Error: ${data.error}`);
+                }
+            } catch (error) {
+                console.error('Error resetting workflow:', error);
+                alert('✗ Failed to reset workflow');
+            }
+        }
+        
+        // Load and display locations
+        async function loadLocations() {
+            try {
+                const response = await fetch('/api/locations');
+                const data = await response.json();
+                
+                if (!data.success) {
+                    throw new Error(data.error || 'Failed to fetch locations');
+                }
+                
+                const locations = data.locations;
+                const bounds = [];
+                
+                // Clear existing markers
+                Object.values(markers).forEach(marker => map.removeLayer(marker));
+                markers = {};
+                
+                // Add markers for each location
+                locations.forEach(loc => {
+                    let icon = userIcon;
+                    let typeLabel = 'User';
+                    let typeClass = 'user';
+                    
+                    if (loc.type === 'bo_box') {
+                        icon = boBoxIcon;
+                        typeLabel = 'BO Box';
+                        typeClass = 'bo-box';
+                    } else if (loc.type === 'driver') {
+                        icon = driverIcon;
+                        typeLabel = 'Driver';
+                        typeClass = 'driver';
+                    }
+                    
+                    const marker = L.marker([loc.lat, loc.lon], { icon: icon }).addTo(map);
+                    
+                    const popupContent = `
+                        <div class="popup-title">${loc.name || loc.location}</div>
+                        <div class="popup-info"><strong>Geohash:</strong> ${loc.geohash}</div>
+                        <div class="popup-info"><strong>Coordinates:</strong> ${loc.lat.toFixed(4)}, ${loc.lon.toFixed(4)}</div>
+                        <div class="popup-type ${typeClass}">${typeLabel}</div>
+                        <div class="npub-text">${loc.npub}</div>
+                    `;
+                    
+                    marker.bindPopup(popupContent);
+                    markers[loc.npub] = marker;
+                    bounds.push([loc.lat, loc.lon]);
+                });
+                
+                // Fit map to show all markers
+                if (bounds.length > 0) {
+                    map.fitBounds(bounds, { padding: [50, 50] });
+                }
+                
+            } catch (error) {
+                console.error('Error loading locations:', error);
+            }
+        }
+        
+        // Add click handlers to workflow buttons
+        document.querySelectorAll('.workflow-button').forEach(button => {
+            button.addEventListener('click', () => {
+                const step = parseInt(button.dataset.step);
+                executeStep(step);
+            });
+        });
+        
+        // Initialize
+        loadState();
+        loadLocations();
+        
+        // Refresh locations every 30 seconds
+        setInterval(loadLocations, 30000);
+    </script>
+</body>
+</html>
